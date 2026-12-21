@@ -1,50 +1,10 @@
-import pandas as pd
-import numpy as np
-import matplotlib.pyplot as plt
 from fpdf import FPDF
-
-orders = pd.read_csv('orders.csv')
-stores = pd.read_csv('stores.csv')
-rider_cost = pd.read_csv('cost_rider_by_hour.csv')
-exp = pd.read_csv('experiment_assignment.csv')
-
-orders = orders[orders['is_test'] == False].copy()
-is_utc = orders['created_at'].str.endswith('Z')
-dt_utc = pd.to_datetime(orders.loc[is_utc, 'created_at'], utc=True).dt.tz_convert('Asia/Kolkata').dt.tz_localize(None)
-dt_ist = pd.to_datetime(orders.loc[~is_utc, 'created_at'])
-orders['created_ist'] = pd.concat([dt_utc, dt_ist]).sort_index()
-orders = orders.drop_duplicates(subset=['order_id'], keep='first').copy()
-
-city_map = {
-    'blr': 'Bengaluru', 'bangalore': 'Bengaluru', 'bengaluru': 'Bengaluru',
-    'bombay': 'Mumbai', 'mumbai': 'Mumbai',
-    'gurgaon': 'Gurugram', 'gurugram': 'Gurugram',
-    'hyd': 'Hyderabad', 'hyderabad': 'Hyderabad'
-}
-orders['city'] = orders['city'].str.strip().str.lower().map(city_map)
-orders['order_date'] = pd.to_datetime(orders['created_ist'].dt.date)
-orders['hour'] = orders['created_ist'].dt.hour
-orders['is_night'] = orders['hour'].isin([0, 1, 2, 3])
-orders['period'] = np.where(orders['order_date'] >= '2026-09-28', 'Post-Launch', 'Pre-Launch')
-
-refunded_ids = set(orders[orders['status'] == 'REFUNDED']['order_id'].str.replace('-R', '', regex=False))
-orders['is_refunded_orig'] = orders['order_id'].isin(refunded_ids)
-
-actual = orders[~orders['order_id'].str.endswith('-R')].copy()
-actual = actual.merge(stores[['store_id', 'night_enabled']], on='store_id', how='left')
-actual = actual.merge(rider_cost, on='hour', how='left')
-actual = actual.merge(exp[['customer_id', 'experiment_group']], on='customer_id', how='left')
-
-deliv_night = actual[(actual['period'] == 'Post-Launch') & (actual['is_night']) & (actual['status'] == 'DELIVERED')].copy()
-deliv_night['net_rev'] = np.where(deliv_night['is_refunded_orig'], 0.0, 0.22 * (deliv_night['gmv'] - deliv_night['discount']) + deliv_night['delivery_fee'])
-deliv_night['var_cost'] = deliv_night['rider_cost_per_order'] + 7.0
-deliv_night['contrib_margin'] = deliv_night['net_rev'] - deliv_night['var_cost']
 
 class PDFReport(FPDF):
     def header(self):
-        self.set_font('Helvetica', 'B', 10)
+        self.set_font('Helvetica', 'B', 9.5)
         self.set_text_color(100, 100, 100)
-        self.cell(0, 7, 'Zippto Night Owl (00:00 - 04:00 IST) | Business & Unit Economics Analysis', align='R', new_x="LMARGIN", new_y="NEXT")
+        self.cell(0, 7, 'Zippto Night Owl (00:00 - 04:00 IST) | Executive Analysis & CFO Memo', align='R', new_x="LMARGIN", new_y="NEXT")
         self.line(10, 17, 200, 17)
         self.ln(3)
     def footer(self):
@@ -56,62 +16,86 @@ class PDFReport(FPDF):
 pdf = PDFReport()
 pdf.set_auto_page_break(auto=True, margin=12)
 
+# PAGE 1: DEDICATED 1-PAGE CFO MEMO
 pdf.add_page()
-pdf.set_font('Helvetica', 'B', 17)
+pdf.set_font('Helvetica', 'B', 16)
 pdf.set_text_color(20, 40, 80)
-pdf.cell(0, 9, 'Zippto Night Owl Strategy: Profitability vs. Growth', new_x="LMARGIN", new_y="NEXT")
-pdf.ln(1)
+pdf.cell(0, 9, 'MEMORANDUM: NIGHT OWL (00:00 - 04:00 IST) GO-FORWARD DECISION', new_x="LMARGIN", new_y="NEXT")
+pdf.set_font('Helvetica', 'B', 10)
+pdf.set_text_color(60, 60, 60)
+pdf.multi_cell(0, 5.2, "TO: Chief Financial Officer (CFO) & Executive Leadership Team\nFROM: Data Analytics & Strategy Team\nDATE: December 21, 2026\nSUBJECT: Unit Economics Audit, A/B Experiment Readout & Profitability Roadmap")
+pdf.line(10, 49, 200, 49)
+pdf.ln(5)
 
-pdf.set_font('Helvetica', 'B', 12)
+pdf.set_font('Helvetica', 'B', 11)
 pdf.set_text_color(40, 100, 60)
-pdf.cell(0, 7, '1. Executive Verdict & Final Recommendation', new_x="LMARGIN", new_y="NEXT")
-pdf.set_font('Helvetica', '', 10)
+pdf.cell(0, 6, '1. Executive Decision: RESTRUCTURE & OPTIMIZE (Do Not Shut Down)', new_x="LMARGIN", new_y="NEXT")
+pdf.set_font('Helvetica', '', 9.8)
 pdf.set_text_color(0, 0, 0)
-pdf.multi_cell(0, 5.2, "BOTH THE CFO AND GROWTH TEAM ARE PARTIALLY RIGHT, BUT THE CURRENT MODEL IS UNSUSTAINABLE.\n- CFO's View (Validated): Over 56 post-launch nights across 16 stores, Night Owl generated Rs. 31.85 Lakhs in Net Revenue against Rs. 39.68 Lakhs in total costs (Rs. 19.07L variable + Rs. 20.61L fixed store cost), resulting in a Net Loss of Rs. 7,83,145 (-Rs. 26.69 per delivered order).\n- Growth Team's View (Nuanced): Free delivery lifted night orders by +15.8% (15,016 vs. 12,970) and daytime orders by +2.0%, proving mild habit formation. However, waiving delivery fees eroded contribution margin (Rs. 74.49L vs. Rs. 75.25L in control).\n- Strategic Recommendation (RESTRUCTURE): Keep Bengaluru & Mumbai active (near break-even at -Rs. 7 and -Rs. 15/order), pause Gurugram & Hyderabad (74% of total losses), enforce a Rs. 399 Minimum Order Value (MOV) for free delivery, and trim the 03:00-04:00 AM slot.")
-pdf.ln(4)
+pdf.multi_cell(0, 5.0, "Your assessment of current cash burn is accurate: across 56 post-launch nights (16 stores), Night Owl lost Rs. 7,83,145 (-Rs. 26.69/order). However, shutting down the entire vertical would destroy a near-profitable core in Bengaluru and Mumbai. We recommend a targeted 4-point restructuring projected to swing Night Owl from a -Rs. 7.83L loss to +Rs. 1.70L net profit over the next 8 weeks.")
+pdf.ln(3)
 
-pdf.set_font('Helvetica', 'B', 12)
+pdf.set_font('Helvetica', 'B', 11)
 pdf.set_text_color(40, 100, 60)
-pdf.cell(0, 7, '2. Data Hygiene & Real-World Anomalies Resolved (340,249 Raw -> 335,647 Clean Rows)', new_x="LMARGIN", new_y="NEXT")
-pdf.set_font('Helvetica', '', 10)
+pdf.cell(0, 6, '2. Financial Scorecard (Post-Launch 8 Weeks: Sep 28 - Nov 23, 2026)', new_x="LMARGIN", new_y="NEXT")
+pdf.set_font('Helvetica', '', 9.8)
 pdf.set_text_color(0, 0, 0)
-pdf.multi_cell(0, 5.2, "Before modeling unit economics, rigorous data cleaning uncovered five critical production traps:\n1. Mixed Timezones (UTC vs. IST): 'app' orders used UTC ('Z' suffix) while 'legacy_pos' used IST. Converting all timestamps to IST was essential to accurately isolate the 00:00-04:00 AM window.\n2. Duplicate Records: Removed 3,702 duplicate order IDs caused by dual-logging across UTC and IST systems.\n3. Test Orders: Filtered out 917 internal QA/test transactions (is_test == True).\n4. City Name Fragmentation: Standardized 13 inconsistent city strings (e.g., 'BLR', 'Bangalore', 'bengaluru' -> 'Bengaluru').\n5. Refund Accounting ('-R' Suffix): Identified 10,128 refund rows (-R suffix) logged hours later; matched them back to original orders to zero out realized revenue while retaining incurred rider/packaging costs.")
+pdf.multi_cell(0, 5.0, "- Delivered Night Orders: 29,343 (plus 1,253 cancelled; 1,357 delivered orders subsequently refunded)\n- Net Realized Revenue: Rs. 31,84,950 (22% gross margin on net GMV + delivery fees, net of refunds)\n- Variable Fulfillment Costs: Rs. 19,07,295 (Rs. 58/order midnight rider payout + Rs. 7/order packaging)\n- Fixed Night Store Overhead: Rs. 20,60,800 (16 night-enabled stores x 56 nights x Rs. 2,300/night)\n- Net Operating Profit / (Loss): -Rs. 7,83,145 (-Rs. 26.69 per delivered order)")
+pdf.ln(3)
 
+pdf.set_font('Helvetica', 'B', 11)
+pdf.set_text_color(40, 100, 60)
+pdf.cell(0, 6, '3. Why Losses Occur & Growth Experiment Reality Check', new_x="LMARGIN", new_y="NEXT")
+pdf.set_font('Helvetica', '', 9.8)
+pdf.set_text_color(0, 0, 0)
+pdf.multi_cell(0, 5.0, "- Geographic Skew: Gurugram (-Rs. 2.93L) and Hyderabad (-Rs. 2.87L) generate 74% of total losses due to low order density (~23 orders/store/night vs. ~45 in Bengaluru).\n- Free Delivery Trade-Off: Waiving delivery fees boosted night volume by +15.8% and daytime orders by +2.0%, but lowered total contribution margin (Rs. 74.49L vs. Rs. 75.25L in control) because small baskets (<Rs. 250) lose -Rs. 12.19/order on variable costs alone.")
+pdf.ln(3)
+
+pdf.set_font('Helvetica', 'B', 11)
+pdf.set_text_color(20, 40, 80)
+pdf.cell(0, 6, '4. Immediate Action Plan (+Rs. 9.53 Lakhs Profit Swing)', new_x="LMARGIN", new_y="NEXT")
+pdf.set_font('Helvetica', '', 9.8)
+pdf.set_text_color(0, 0, 0)
+pdf.multi_cell(0, 5.0, "1. Pause Gurugram & Hyderabad Night Stores: Saves Rs. 10.30L in fixed store costs, eliminating Rs. 5.80L in net losses.\n2. Introduce Rs. 399 Minimum Order Value (MOV) for Free Delivery: Eliminates sub-Rs. 250 loss-making baskets.\n3. Close the 03:00 - 04:00 AM Window: Represents only 10% of volume but 25% of fixed store hours.\n4. Curb Night Refunds (4.62% vs. 2.99% Daytime): Tighter night picking QA recovers ~Rs. 55,000 per cycle.")
+
+# PAGE 2: DATA HYGIENE & ALL 12 BUSINESS QUESTIONS
+pdf.add_page()
+pdf.set_font('Helvetica', 'B', 13)
+pdf.set_text_color(20, 40, 80)
+pdf.cell(0, 8, 'Detailed Analysis: Data Hygiene & Key Business Questions', new_x="LMARGIN", new_y="NEXT")
+
+pdf.set_font('Helvetica', 'B', 11)
+pdf.set_text_color(40, 100, 60)
+pdf.cell(0, 6, 'A. Data Hygiene & Production Anomalies Resolved (340,249 Raw -> 335,647 Clean Rows)', new_x="LMARGIN", new_y="NEXT")
+pdf.set_font('Helvetica', '', 9.5)
+pdf.set_text_color(0, 0, 0)
+pdf.multi_cell(0, 4.8, "1. Timezone Standardization (UTC vs. IST): 'app' orders logged UTC ('Z' suffix) while 'legacy_pos' logged IST. Converted all timestamps to IST (+05:30) before filtering 00:00-04:00 AM.\n2. Deduplication & Test Filtering: Removed 3,702 duplicate order IDs and 917 internal test orders (is_test == True).\n3. City Name Normalization: Mapped 13 inconsistent labels ('BLR', 'Bangalore', 'Bombay', 'Hyd', etc.) to 4 canonical cities.\n4. Refund Matching ('-R' Suffix): Linked 10,128 refund entries back to original orders so realized revenue is zeroed while fulfillment costs remain accounted for.")
+pdf.ln(3)
+
+pdf.set_font('Helvetica', 'B', 11)
+pdf.set_text_color(40, 100, 60)
+pdf.cell(0, 6, 'B. Summary of Key Operational & Strategic Answers', new_x="LMARGIN", new_y="NEXT")
+pdf.set_font('Helvetica', '', 9.5)
+pdf.set_text_color(0, 0, 0)
+pdf.multi_cell(0, 4.8, "- True Night Demand & Launch Baseline: Night Owl launched on Sep 28, 2026 (56 nights). Delivered night volume is 29,343 orders (~524 orders/night across 16 stores).\n- City Performance: Bengaluru (-Rs. 7.00/order, 10,070 orders) and Mumbai (-Rs. 14.82/order, 8,973 orders) are near break-even. Gurugram (-Rs. 55.86/order) and Hyderabad (-Rs. 56.72/order) are deeply unprofitable.\n- Hourly Decay: Hour 00:00 drives 41.8% of volume (12,281 orders), dropping sharply by Hour 03:00 (2,963 orders, 10.1%).\n- Delivery SLA & Quality: Night promised SLA is 15 mins (avg actual 12.51 mins; 19.7% late vs. 33.4% daytime late), yet night refund rate is 1.5x higher (4.62% vs. 2.99%), signaling picking/packing errors rather than rider delays.\n- Experiment & Retention: Free delivery lifted active post-launch users slightly (18,789 vs. 18,620) and total orders/user (4.08 vs. 3.92), confirming habit formation, but requires a Rs. 399 MOV threshold to remain margin-accretive.")
+
+# PAGE 3: CITY & HOURLY CHARTS
 pdf.add_page()
 pdf.set_font('Helvetica', 'B', 12)
 pdf.set_text_color(40, 100, 60)
-pdf.cell(0, 7, '3. Unit Economics & City-Level Profitability (Post-Launch: Sep 28 - Nov 23, 2026)', new_x="LMARGIN", new_y="NEXT")
-pdf.set_font('Helvetica', '', 10)
-pdf.set_text_color(0, 0, 0)
-pdf.multi_cell(0, 5.0, "High midnight rider payouts (Rs. 58/order vs. Rs. 34 daytime) and Rs. 2,300/store/night fixed costs require high order density. Bengaluru (10,070 orders) and Mumbai (8,973 orders) nearly cover fixed costs, whereas Gurugram and Hyderabad suffer from low volume.")
-pdf.ln(2)
+pdf.cell(0, 7, 'C. City-Level Profitability & Hourly Demand Breakdown', new_x="LMARGIN", new_y="NEXT")
 pdf.image('chart1_city_profit.png', w=175)
 pdf.ln(3)
 pdf.image('chart2_hourly_orders.png', w=175)
 
+# PAGE 4: BASKET SIZE & EXPERIMENT CHARTS
 pdf.add_page()
 pdf.set_font('Helvetica', 'B', 12)
 pdf.set_text_color(40, 100, 60)
-pdf.cell(0, 7, '4. Basket Size (GMV) Economics & A/B Experiment Impact', new_x="LMARGIN", new_y="NEXT")
-pdf.set_font('Helvetica', '', 9.5)
-pdf.set_text_color(0, 0, 0)
-pdf.multi_cell(0, 4.8, "- Small Baskets Lose Money: Orders below Rs. 250 (3,406 night orders) generate a negative variable contribution margin of -Rs. 12.19/order even before fixed store costs. Orders above Rs. 400 generate +Rs. 45.86 to +Rs. 195.86 per order.\n- Night Refund Leakage: Nighttime refund rates are 4.62% compared to 2.99% during daytime, hurting net realization.")
-pdf.ln(1)
-pdf.image('chart3_gmv_margin.png', w=140, x=35)
-pdf.ln(1)
-pdf.image('chart4_experiment.png', w=140, x=35)
-pdf.ln(2)
+pdf.cell(0, 7, 'D. Basket Economics (GMV) & A/B Experiment Performance', new_x="LMARGIN", new_y="NEXT")
+pdf.image('chart3_gmv_margin.png', w=175)
+pdf.ln(3)
+pdf.image('chart4_experiment.png', w=175)
 
-pdf.set_font('Helvetica', 'B', 12)
-pdf.set_text_color(20, 40, 80)
-pdf.cell(0, 7, '5. Quantified Action Plan to Turn Night Owl Profitable (+Rs. 9.5L Impact)', new_x="LMARGIN", new_y="NEXT")
-pdf.set_font('Helvetica', '', 9.5)
-pdf.set_text_color(0, 0, 0)
-pdf.multi_cell(0, 4.8, "1. Pause Gurugram & Hyderabad Night Operations: Eliminates Rs. 5.80 Lakhs in losses immediately (saving Rs. 10.30L in fixed store costs).\n2. Set Minimum Order Value (MOV) of Rs. 399 for Free Delivery: Eliminates negative-margin sub-Rs. 250 orders and boosts avg contribution margin by +Rs. 18/order.\n3. Cut the 03:00 - 04:00 AM Slot: Accounts for only 10% of night orders (2,963 orders) while driving 25% of fixed store costs.\n4. Audit Night Store Picking Quality: Reducing night refunds from 4.62% down to daytime levels (2.99%) recovers ~Rs. 55,000 per 8 weeks.")
-
-pdf.output('Zippto_Night_Owl_Final_Report.pdf')
-print("SUCCESS: Zippto_Night_Owl_Final_Report.pdf created!")
-# Save lightweight clean orders for live dashboard
-orders[['order_id', 'customer_id', 'store_id', 'city', 'created_ist', 'status', 'gmv', 'discount', 'delivery_fee']].to_csv('orders_clean.csv', index=False)
-print("Lightweight orders_clean.csv saved!")
-orders[['order_id', 'customer_id', 'store_id', 'city', 'created_ist', 'status', 'gmv', 'discount', 'delivery_fee']].to_csv('orders_clean.csv', index=False)
+pdf.output('Zippto_Night_Owl_Complete_Report.pdf')
+print("SUCCESS: 4-page Complete Report with 1-page CFO Memo created!")
