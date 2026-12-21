@@ -111,3 +111,7 @@ pdf.multi_cell(0, 4.8, "1. Pause Gurugram & Hyderabad Night Operations: Eliminat
 
 pdf.output('Zippto_Night_Owl_Final_Report.pdf')
 print("SUCCESS: Zippto_Night_Owl_Final_Report.pdf created!")
+# Save lightweight clean orders for live dashboard
+orders[['order_id', 'customer_id', 'store_id', 'city', 'created_ist', 'status', 'gmv', 'discount', 'delivery_fee']].to_csv('orders_clean.csv', index=False)
+print("Lightweight orders_clean.csv saved!")
+orders[['order_id', 'customer_id', 'store_id', 'city', 'created_ist', 'status', 'gmv', 'discount', 'delivery_fee']].to_csv('orders_clean.csv', index=False)
